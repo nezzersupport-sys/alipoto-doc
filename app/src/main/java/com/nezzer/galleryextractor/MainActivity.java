@@ -837,11 +837,19 @@ public class MainActivity extends Activity {
                 report.put("source_analysis_only", true);
                 report.put("source_code_length", sourceLength[0]);
                 report.put("timeout", true);
+                report.put("timeout_with_images", !collected.isEmpty());
+                report.put("extraction_completed", !collected.isEmpty());
             } catch (Exception ignored) {}
             lastReport = report.toString();
             copyReportButton.setText("نسخ تقرير التشخيص");
             copyReportButton.setVisibility(View.VISIBLE);
-            status.setText("انتهت مهلة تحميل منشور Facebook دون استخراج الصور. انسخ تقرير التشخيص.");
+            if (!collected.isEmpty()) {
+                status.setText("تم العثور على " + collected.size()
+                    + " صورة من منشور Facebook. اضغط على الصورة لإرسالها إلى Nezzer.");
+                showImages(collected);
+            } else {
+                status.setText("انتهت مهلة تحميل منشور Facebook دون استخراج الصور. انسخ تقرير التشخيص.");
+            }
         }, 50000);
         webView.loadUrl(link);
     }
