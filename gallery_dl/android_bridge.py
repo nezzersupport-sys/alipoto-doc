@@ -2280,11 +2280,16 @@ def extract(url, download_dir=None):
             _is_group_permalink = (
                 "/groups/" in _facebook_path and "/permalink/" in _facebook_path
             )
+            _is_facebook_share_input = (
+                "facebook.com" in diagnostics.get("input_url", "").lower()
+                and "/share/" in urlsplit(diagnostics.get("input_url", "")).path.lower()
+            )
             _is_known_facebook_photo_failure = (
                 "KeyError - 'fbid'" in message
                 or "KeyError: 'fbid'" in message
                 or (_is_group_permalink and "HttpError" in message
                     and "404" in message)
+                or (_is_facebook_share_input and code == 64)
             )
             if (_is_known_facebook_photo_failure and facebook_page_html):
                 fetched_title = _facebook_page_title(facebook_page_html).lower()
@@ -2301,9 +2306,15 @@ def extract(url, download_dir=None):
                     # (avatars, group covers, suggested content). Never present
                     # those as photos from the requested post.
                     diagnostics["facebook_fallback_error"] = (
-                        "Facebook returned a login wall instead of the group post; "
-                        "unrelated page images were intentionally rejected"
+                        "Facebook requires login for this shared post; unrelated page images were intentionally rejected"
                     )
+                    if _is_facebook_share_input:
+                        diagnostics["facebook_share_extraction_blocked"] = True
+                        diagnostics["facebook_share_block_reason"] = "login_wall_no_public_post_html"
+                        message = (
+                            "Facebook redirected this shared link to its login page. "
+                            "No public post photos were available to extract."
+                        )
                     diagnostics.update(_facebook_page_structure_probe(facebook_page_html))
                 else:
                     # A shared group post can embed the original public post as
@@ -2375,9 +2386,13 @@ def extract(url, download_dir=None):
                             fallback_images, filter_stats = _facebook_large_image_urls(fallback_images)
                             diagnostics["facebook_image_filter"] = "facebook_content_image_rendition"
                     diagnostics["facebook_fallback_reason"] = (
-                        "group_permalink_photo_fbid_missing_404"
-                        if _is_group_permalink and "404" in message
-                        else "gallery-dl_missing_fbid"
+                        "facebook_share_gallery_dl_unsupported"
+                        if _is_facebook_share_input and code == 64
+                        else (
+                            "group_permalink_photo_fbid_missing_404"
+                            if _is_group_permalink and "404" in message
+                            else "gallery-dl_missing_fbid"
+                        )
                     )
                     diagnostics["facebook_images_before_filter"] = len(fallback_images)
                     diagnostics["facebook_image_candidate_samples"] = fallback_images[:5]
