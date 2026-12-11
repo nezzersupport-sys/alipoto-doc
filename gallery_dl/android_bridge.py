@@ -873,16 +873,29 @@ def extract(url, download_dir=None):
                         "final_url": candidate_response.url,
                         "content_type": candidate_response.headers.get("Content-Type", ""),
                     })
-                    if response is not None:
-                        response.close()
-                    response = candidate_response
-                    # A 200 response is not enough: Facebook often serves the
-                    # share wrapper itself with HTTP 200. Continue through the
-                    # mobile hosts until one resolves to the actual post URL.
+                    # Do not treat Facebook's login/checkpoint redirects as
+                    # successful share resolution. Try every public host so a
+                    # usable mbasic/touch response can still be selected.
                     from urllib.parse import urlparse as _urlparse
                     final_path = _urlparse(candidate_response.url).path.lower()
+                    login_redirect = bool(__import__("re").search(
+                        r"/(?:unified/login_via/app|login|checkpoint|privacy/consent)(?:/|$)",
+                        final_path, __import__("re").I
+                    ))
+                    if response is None or not login_redirect:
+                        if response is not None:
+                            response.close()
+                        response = candidate_response
+                    else:
+                        # Keep the first response if all hosts require login;
+                        # never replace a useful earlier page with a login wall.
+                        candidate_response.close()
+
+                    # A 200 response is not enough: share wrappers and login
+                    # pages also return 200. Stop only on a non-login post page.
                     if (candidate_response.status_code < 400
-                            and "/share/" not in final_path):
+                            and "/share/" not in final_path
+                            and not login_redirect):
                         break
                 except requests.RequestException as attempt_error:
                     attempts.append({"host": host, "error": str(attempt_error)[:180]})
@@ -964,6 +977,22 @@ def extract(url, download_dir=None):
                             break
             url = diagnostics["resolved_url"]
             if "facebook.com" in url.lower():
+                final_resolved_path = urlsplit(url).path.lower()
+                share_input = "/share/" in original.path.lower()
+                login_redirect = bool(__import__("re").search(
+                    r"/(?:unified/login_via/app|login|checkpoint|privacy/consent)(?:/|$)",
+                    final_resolved_path, __import__("re").I
+                ))
+                if share_input and login_redirect:
+                    # Preserve the original share URL for gallery-dl/fallback
+                    # instead of passing an unsupported login_via URL onward.
+                    url = urlunsplit((
+                        original.scheme, original.netloc, original.path,
+                        original.query, ""
+                    ))
+                    diagnostics["resolved_url"] = url
+                    diagnostics["facebook_login_redirect_detected"] = True
+                    diagnostics["facebook_share_original_preserved"] = True
                 direct_path = original.path.lower()
                 if __import__("re").search(
                     r"/(?:reel|videos?|watch|posts|permalink)/", direct_path, __import__("re").I
