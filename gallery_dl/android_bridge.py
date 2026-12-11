@@ -2087,14 +2087,85 @@ def extract(url, download_dir=None):
                 type(ytdlp_error).__name__, str(ytdlp_error)[:240]
             )
 
-    # YouTube is handled by yt-dlp above. Do not pass it to gallery-dl:
-    # gallery-dl does not support YouTube URLs and its Unsupported URL message
-    # hides the actual player-client / media-download failure.
+    # If YouTube blocks every anonymous player client or exposes no playable
+    # formats, still return its public video preview image. This is a graceful
+    # image-search fallback; it does not pretend that video frames were decoded.
     if is_youtube_url:
         youtube_error = diagnostics.get("yt_dlp_error") or (
             "yt-dlp could not retrieve playable YouTube media"
         )
         diagnostics["youtube_gallery_dl_skipped"] = True
+        try:
+            from urllib.parse import urlsplit, parse_qs
+            youtube_parts = urlsplit(url)
+            youtube_host = (youtube_parts.hostname or "").lower()
+            youtube_path = youtube_parts.path.strip("/")
+            youtube_id = ""
+            if youtube_host.endswith("youtu.be"):
+                youtube_id = youtube_path.split("/", 1)[0]
+            elif youtube_path == "watch":
+                youtube_id = (parse_qs(youtube_parts.query).get("v") or [""])[0]
+            elif youtube_path.startswith(("shorts/", "embed/", "live/")):
+                youtube_pieces = youtube_path.split("/")
+                youtube_id = youtube_pieces[1] if len(youtube_pieces) > 1 else ""
+            diagnostics["youtube_video_id"] = youtube_id
+            if youtube_id and re.fullmatch(r"[A-Za-z0-9_-]{6,20}", youtube_id):
+                preview_headers = {
+                    "User-Agent": (
+                        "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 "
+                        "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+                    ),
+                    "Referer": "https://www.youtube.com/",
+                }
+                preview_candidates = [
+                    "https://i.ytimg.com/vi/{}/maxresdefault.jpg".format(youtube_id),
+                    "https://i.ytimg.com/vi/{}/sddefault.jpg".format(youtube_id),
+                    "https://i.ytimg.com/vi/{}/hqdefault.jpg".format(youtube_id),
+                    "https://i.ytimg.com/vi/{}/mqdefault.jpg".format(youtube_id),
+                    "https://i.ytimg.com/vi/{}/default.jpg".format(youtube_id),
+                ]
+                valid_previews = []
+                preview_checks = []
+                for preview_url in preview_candidates:
+                    try:
+                        preview_response = requests.get(
+                            preview_url, headers=preview_headers,
+                            timeout=10, stream=True,
+                        )
+                        preview_type = preview_response.headers.get("Content-Type", "").lower()
+                        preview_size = int(preview_response.headers.get("Content-Length") or 0)
+                        is_valid_preview = (
+                            preview_response.status_code == 200
+                            and preview_type.startswith("image/")
+                            and "text" not in preview_type
+                            and preview_size != 0
+                        )
+                        preview_checks.append({
+                            "url": preview_url,
+                            "status": preview_response.status_code,
+                            "content_type": preview_type,
+                            "valid": is_valid_preview,
+                        })
+                        preview_response.close()
+                        if is_valid_preview:
+                            valid_previews.append(preview_url)
+                    except Exception as preview_error:
+                        preview_checks.append({
+                            "url": preview_url,
+                            "error": str(preview_error)[:120],
+                        })
+                    if len(valid_previews) >= 2:
+                        break
+                diagnostics["youtube_preview_checks"] = preview_checks
+                if valid_previews:
+                    diagnostics["extraction_method"] = "youtube_public_thumbnail_fallback"
+                    diagnostics["youtube_preview_count"] = len(valid_previews)
+                    diagnostics["youtube_video_frames_available"] = False
+                    return _result(urls=valid_previews, diagnostics=diagnostics)
+        except Exception as preview_error:
+            diagnostics["youtube_preview_error"] = "{}: {}".format(
+                type(preview_error).__name__, str(preview_error)[:180]
+            )
         return _result(error=youtube_error, diagnostics=diagnostics)
 
     stdout = _Capture()
