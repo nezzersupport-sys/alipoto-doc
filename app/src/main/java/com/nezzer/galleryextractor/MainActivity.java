@@ -667,6 +667,8 @@ public class MainActivity extends Activity {
                     } catch (Exception ignored) {}
                 }
                 progress.setVisibility(View.GONE);
+                updateExtractionProgress(generation, 100, collected.isEmpty()
+                    ? "اكتمل التحليل دون العثور على صور" : "اكتمل استخراج الصور");
                 JSONObject report = new JSONObject();
                 try {
                     report.put("input", link);
@@ -936,6 +938,8 @@ public class MainActivity extends Activity {
                             if (activeInstagramWebView == webView) activeInstagramWebView = null;
                             if (activeInstagramHandler == handler) activeInstagramHandler = null;
                             if (!isCurrentSearch(generation)) return;
+                            updateExtractionProgress(generation, 100, collectedImages.isEmpty()
+                                ? "اكتمل التحليل دون العثور على صور" : "اكتمل استخراج الصور");
                             if (!collectedImages.isEmpty()) {
                                 lastReport = previousReport;
                                 copyReportButton.setText("نسخ تقرير التشخيص");
@@ -969,6 +973,7 @@ public class MainActivity extends Activity {
             if (activeInstagramWebView == webView) activeInstagramWebView = null;
             if (activeInstagramHandler == handler) activeInstagramHandler = null;
             if (!isCurrentSearch(generation)) return;
+            updateExtractionProgress(generation, 100, "اكتمل التحليل دون العثور على صور");
             lastReport = previousReport;
             copyReportButton.setText("نسخ تقرير التشخيص");
             copyReportButton.setVisibility(View.VISIBLE);
