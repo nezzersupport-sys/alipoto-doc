@@ -758,12 +758,39 @@ def _clean_input_url(value):
     return candidate
 
 def extract(url, download_dir=None):
+    original_input = url
     url = _clean_input_url(url)
     if not url:
         return _result(error="لم أتمكن من العثور على رابط صالح. ألصق الرابط وحده أو مع النص المحيط به.")
 
+    # Normalize YouTube short/share URLs before handing them to yt-dlp.
+    # Keep the video ID and discard tracking-only query parameters such as ?si=.
+    try:
+        from urllib.parse import urlsplit, urlunsplit, parse_qs
+        parsed_input = urlsplit(url)
+        input_host = (parsed_input.hostname or "").lower()
+        input_path = parsed_input.path.strip("/")
+        youtube_hosts = {
+            "youtu.be", "www.youtu.be", "youtube.com", "www.youtube.com",
+            "m.youtube.com", "music.youtube.com", "youtube-nocookie.com",
+            "www.youtube-nocookie.com",
+        }
+        if input_host in youtube_hosts or input_host.endswith(".youtube.com"):
+            video_id = ""
+            if input_host.endswith("youtu.be"):
+                video_id = input_path.split("/", 1)[0]
+            elif input_path.startswith(("shorts/", "embed/", "live/")):
+                pieces = input_path.split("/")
+                video_id = pieces[1] if len(pieces) > 1 else ""
+            elif input_path == "watch":
+                video_id = (parse_qs(parsed_input.query).get("v") or [""])[0]
+            if video_id:
+                url = "https://www.youtube.com/watch?v=" + video_id
+    except Exception:
+        pass
+
     diagnostics = {
-        "input_url": url,
+        "input_url": _clean_input_url(original_input),
         "resolved_url": url,
         "http_status": None,
         "content_type": "",
@@ -1922,6 +1949,12 @@ def extract(url, download_dir=None):
                         "reload the page",
                         "player response",
                         "unable to extract",
+                        # Media CDN requests can be denied for one player client;
+                        # keep trying the independent public player clients.
+                        "http error 403",
+                        "403 forbidden",
+                        "unable to download video data",
+                        "http error 429",
                     )
                     if not (is_youtube_url and any(
                             marker in error_text for marker in retryable_youtube_errors
@@ -2053,6 +2086,16 @@ def extract(url, download_dir=None):
             diagnostics["yt_dlp_error"] = "{}: {}".format(
                 type(ytdlp_error).__name__, str(ytdlp_error)[:240]
             )
+
+    # YouTube is handled by yt-dlp above. Do not pass it to gallery-dl:
+    # gallery-dl does not support YouTube URLs and its Unsupported URL message
+    # hides the actual player-client / media-download failure.
+    if is_youtube_url:
+        youtube_error = diagnostics.get("yt_dlp_error") or (
+            "yt-dlp could not retrieve playable YouTube media"
+        )
+        diagnostics["youtube_gallery_dl_skipped"] = True
+        return _result(error=youtube_error, diagnostics=diagnostics)
 
     stdout = _Capture()
     stderr = _Capture()
