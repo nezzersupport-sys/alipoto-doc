@@ -936,6 +936,52 @@ def extract(url, download_dir=None):
                         )
                         break
 
+            # A login redirect can hide the resolved public post URL inside its
+            # encoded "next" parameter. The mbasic host may reveal this target
+            # even when the other hosts return only the generic share/login page.
+            # Recover only Facebook post/media paths; never use a login or share
+            # wrapper as the canonical post URL.
+            if "facebook.com" in url.lower() and not diagnostics.get("facebook_resolution"):
+                from urllib.parse import parse_qs as _fb_parse_qs, urlsplit as _fb_urlsplit, urlunsplit as _fb_urlunsplit
+                _next_sources = [response.url]
+                _next_sources.extend(
+                    item.get("final_url", "") for item in attempts
+                    if item.get("final_url")
+                )
+                _recovered_post = ""
+                _post_path_pattern = __import__("re").compile(
+                    r"/(?:\d{8,20}/posts/\d{5,25}|(?:groups/\d+/)?(?:posts|permalink)/\d{5,25}|photo\.php|photos/|reel/|videos?/|watch)",
+                    __import__("re").I,
+                )
+                for _source_url in _next_sources:
+                    try:
+                        _source_parts = _fb_urlsplit(_source_url)
+                        _next_values = _fb_parse_qs(_source_parts.query).get("next", [])
+                        for _next_value in _next_values:
+                            _next_parts = _fb_urlsplit(_next_value)
+                            _next_host = (_next_parts.hostname or "").lower()
+                            if (_next_parts.scheme in ("http", "https")
+                                    and (_next_host == "facebook.com" or _next_host.endswith(".facebook.com"))
+                                    and _post_path_pattern.search(_next_parts.path)
+                                    and "/share/" not in _next_parts.path.lower()
+                                    and not __import__("re").search(
+                                        r"/(?:login|checkpoint|unified/login_via/app)(?:/|$)",
+                                        _next_parts.path, __import__("re").I
+                                    )):
+                                _recovered_post = _fb_urlunsplit((
+                                    "https", "www.facebook.com",
+                                    _next_parts.path, _next_parts.query, ""
+                                ))
+                                break
+                        if _recovered_post:
+                            break
+                    except Exception:
+                        continue
+                if _recovered_post:
+                    diagnostics["resolved_url"] = _recovered_post
+                    diagnostics["facebook_resolution"] = "login_next_parameter_post_url"
+                    diagnostics["facebook_login_next_post_url_recovered"] = True
+
             if "text" in diagnostics["content_type"].lower() or "html" in diagnostics["content_type"].lower():
                 import re
                 from html import unescape
