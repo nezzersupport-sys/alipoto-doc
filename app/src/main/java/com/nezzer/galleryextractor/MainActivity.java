@@ -144,6 +144,7 @@ public class MainActivity extends Activity {
     private EditText linkInput;
     private TextView status;
     private ProgressBar progress;
+    private TextView progressPercent;
     private GridLayout grid;
     private Button copyReportButton;
     private Button searchAllButton;
@@ -160,6 +161,17 @@ public class MainActivity extends Activity {
 
     private int dp(float value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    private void updateExtractionProgress(long generation, int percent, String phase) {
+        final int value = Math.max(0, Math.min(100, percent));
+        runOnUiThread(() -> {
+            if (!isCurrentSearch(generation) || progress == null || progressPercent == null) return;
+            progress.setVisibility(View.VISIBLE);
+            progressPercent.setVisibility(View.VISIBLE);
+            progress.setProgress(value);
+            progressPercent.setText(phase + " · " + value + "%");
+        });
     }
 
     private void buildScreen() {
@@ -195,9 +207,19 @@ public class MainActivity extends Activity {
         page.addView(extract, new LinearLayout.LayoutParams(-1, dp(52)));
         extract.setOnClickListener(v -> extractImages());
 
-        progress = new ProgressBar(this);
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(100);
+        progress.setProgress(0);
         progress.setVisibility(View.GONE);
         page.addView(progress, new LinearLayout.LayoutParams(-1, dp(5)));
+
+        progressPercent = new TextView(this);
+        progressPercent.setText("تحليل الرابط: 0%");
+        progressPercent.setTextSize(12);
+        progressPercent.setTextColor(Color.rgb(70, 80, 100));
+        progressPercent.setVisibility(View.GONE);
+        progressPercent.setPadding(0, dp(4), 0, dp(4));
+        page.addView(progressPercent);
 
         status = new TextView(this);
         status.setText("ألصق رابطاً للبدء.");
@@ -318,12 +340,13 @@ public class MainActivity extends Activity {
         currentSearchLocalImages.clear();
         searchAllButton.setVisibility(View.GONE);
         searchAllButton.setEnabled(true);
-        progress.setVisibility(View.VISIBLE);
+        updateExtractionProgress(generation, 5, "بدء تحليل الرابط");
 
         // Instagram photo posts must bypass gallery-dl/direct HTTP extraction.
         // Instagram commonly rejects that route for photos; use the internal
         // WebView collector immediately. Reel/video URLs do not match /p/.
         if (isInstagramPhotoPost(link)) {
+            updateExtractionProgress(generation, 12, "فتح صفحة Instagram");
             status.setText("جارٍ فتح منشور Instagram في المتصفح الداخلي واستخراج الصور...");
             JSONObject initialReport = new JSONObject();
             try {
@@ -339,6 +362,7 @@ public class MainActivity extends Activity {
         // This mirrors the previously successful browser-DOM extraction, without
         // showing a browser UI or asking the user to sign in.
         if (isFacebookGroupPostLink(link)) {
+            updateExtractionProgress(generation, 12, "فتح صفحة Facebook");
             status.setText("جارٍ استخراج صور منشور Facebook...");
             extractFacebookGroupPostHiddenWebView(link, generation);
             return;
@@ -349,6 +373,7 @@ public class MainActivity extends Activity {
     }
 
     private void extractResolvedImages(String link, long generation) {
+        updateExtractionProgress(generation, 15, "تحليل الرابط واستخراج الصور");
         status.setText("جارٍ تحليل الرابط واستخراج الصور...");
         submitSearchTask(generation, () -> {
             try {
@@ -370,6 +395,7 @@ public class MainActivity extends Activity {
                         "Python bridge returned an empty result instead of JSON."
                     );
                 }
+                updateExtractionProgress(generation, 78, "اكتمل فحص المصدر، جارٍ تحليل النتائج");
                 JSONObject payload = new JSONObject(resultJson);
                 JSONArray imageUrls = payload.optJSONArray("urls");
                 List<String> urls = new ArrayList<>();
@@ -402,7 +428,7 @@ public class MainActivity extends Activity {
                 String reportText = report.toString(2);
                 runOnUiThread(() -> {
                     if (!isCurrentSearch(generation)) return;
-                    progress.setVisibility(View.GONE);
+                    updateExtractionProgress(generation, 90, "معالجة الصور المستخرجة");
                     String normalizedInput = link.toLowerCase(java.util.Locale.ROOT);
                     boolean isPinterestLink = normalizedInput.contains("pinterest.")
                         || normalizedInput.contains("pin.it");
@@ -435,6 +461,7 @@ public class MainActivity extends Activity {
                         return;
                     }
                     if (urls.isEmpty()) {
+                        updateExtractionProgress(generation, 100, "اكتمل التحليل دون العثور على صور");
                         lastReport = reportText;
                         copyReportButton.setVisibility(View.VISIBLE);
                         status.setText("لم يتم العثور على صور.\\n" + error + "\\n\\nتقرير التشخيص:\\n" + reportText);
@@ -453,6 +480,7 @@ public class MainActivity extends Activity {
                     progress.setVisibility(View.GONE);
                     lastReport = "Exception: " + e.getClass().getName() + "\\nMessage: " + e.getMessage();
                     copyReportButton.setVisibility(View.VISIBLE);
+                    updateExtractionProgress(generation, 0, "تعذر إكمال التحليل");
                     status.setText("حدث خطأ أثناء الاستخراج: " + e.getMessage() + "\\n\\n" + lastReport);
                 });
             }
@@ -593,6 +621,7 @@ public class MainActivity extends Activity {
 
         collectPass[0] = () -> {
             if (completed[0] || !isCurrentSearch(generation)) return;
+            updateExtractionProgress(generation, Math.min(90, 25 + pass[0] * 2), "تحليل محتوى Facebook");
             // Trigger lazy-loaded post media like the Playwright probe: scroll
             // the hidden browser in small steps while repeated DOM/network scans run.
             if (pass[0] % 3 == 0) {
@@ -794,11 +823,13 @@ public class MainActivity extends Activity {
             }
             @Override public void onPageStarted(WebView view, String loadedUrl, Bitmap favicon) {
                 super.onPageStarted(view, loadedUrl, favicon);
+                updateExtractionProgress(generation, 20, "تحميل صفحة Facebook");
                 String hook = "(function(){if(window.__nezzerHooked)return;window.__nezzerHooked=true;window.__nezzerNetworkLog=window.__nezzerNetworkLog||[];window.__nezzerPipeTrace=window.__nezzerPipeTrace||[];var log=function(o){try{if(window.__nezzerNetworkLog.length<80)window.__nezzerNetworkLog.push(o)}catch(e){}};var pipeLog=function(o){try{if(window.__nezzerPipeTrace.length<40)window.__nezzerPipeTrace.push(o)}catch(e){}};var hookPipe=function(p){try{if(!p||p.__nezzerWrapped)return;p.__nezzerWrapped=true;var om=p.onMessage;if(typeof om==='function')p.onMessage=function(b64){pipeLog({kind:'encoded_message',length:String(b64||'').length,prefix:String(b64||'').slice(0,48)});return om.apply(this,arguments)};var os=p.setOnMessageCallback;if(typeof os==='function')p.setOnMessageCallback=function(cb){var wrapped=cb;if(typeof cb==='function')wrapped=function(data){try{var u=data instanceof ArrayBuffer?new Uint8Array(data):ArrayBuffer.isView(data)?new Uint8Array(data.buffer,data.byteOffset,data.byteLength):null;if(u){var h=[],n=Math.min(u.length,32);for(var i=0;i<n;i++)h.push((u[i]<16?'0':'')+u[i].toString(16));pipeLog({kind:'decoded_callback',type:Object.prototype.toString.call(data),byteLength:u.length,firstBytesHex:h.join('')})}else pipeLog({kind:'decoded_callback',type:Object.prototype.toString.call(data)})}catch(e){pipeLog({kind:'callback_trace_error',message:String(e)})}return cb.apply(this,arguments)};pipeLog({kind:'callback_registered',callbackType:typeof cb});return os.call(this,wrapped)};pipeLog({kind:'pipe_hooked',hasOnMessage:typeof om==='function',hasSetter:typeof os==='function'})}catch(e){pipeLog({kind:'pipe_hook_error',message:String(e)})}};try{var existing=window.WebLitePipe;if(existing)hookPipe(existing);else{var current;Object.defineProperty(window,'WebLitePipe',{configurable:true,enumerable:true,get:function(){return current},set:function(v){current=v;hookPipe(v)}})}}catch(e){pipeLog({kind:'pipe_property_hook_error',message:String(e)})};var f=window.fetch;if(f)window.fetch=function(){var a=arguments;return f.apply(this,a).then(function(r){try{var u=(a[0]&&a[0].url)||a[0]||r.url;r.clone().text().then(function(t){log({kind:'fetch',url:String(u),status:r.status,body:t.slice(0,60000)})}).catch(function(){log({kind:'fetch',url:String(u),status:r.status})})}catch(e){}return r})};var o=XMLHttpRequest.prototype.open,s=XMLHttpRequest.prototype.send;XMLHttpRequest.prototype.open=function(m,u){this.__nz={method:m,url:u};return o.apply(this,arguments)};XMLHttpRequest.prototype.send=function(){this.addEventListener('load',function(){try{var t=this.responseType===''||this.responseType==='text'?this.responseText:'['+this.responseType+']';log({kind:'xhr',method:this.__nz&&this.__nz.method,url:this.responseURL||(this.__nz&&this.__nz.url),status:this.status,body:String(t).slice(0,60000)})}catch(e){} });return s.apply(this,arguments)}})();";
                 view.evaluateJavascript(hook, null);
             }
             @Override public void onPageFinished(WebView view, String loadedUrl) {
                 if (completed[0] || !isCurrentSearch(generation)) return;
+                updateExtractionProgress(generation, 38, "فحص الصور داخل الصفحة");
                 finalPageUrl[0] = loadedUrl;
                 if (loadedUrl != null && loadedUrl.startsWith("chrome-error://")) {
                     if (tryFallback(view)) return;
@@ -925,6 +956,7 @@ public class MainActivity extends Activity {
                                 }
                             } catch (Exception ignored) {}
                             carouselPass[0]++;
+                            updateExtractionProgress(generation, Math.min(90, 35 + carouselPass[0] * 5), "فحص صور Instagram");
                             if (carouselPass[0] < 10) {
                                 handler.postDelayed(collectPass[0], 750);
                                 return;
@@ -985,6 +1017,7 @@ public class MainActivity extends Activity {
     private void showImages(List<String> urls) {
         final long generation = searchGeneration;
         if (!isCurrentSearch(generation)) return;
+        updateExtractionProgress(generation, 100, "اكتمل استخراج الصور");
         grid.removeAllViews();
         currentSearchImageUrls.clear();
         if (urls != null) currentSearchImageUrls.addAll(urls);
@@ -1465,6 +1498,7 @@ public class MainActivity extends Activity {
     private void showVideoMedia(List<String> coverUrls, List<File> frames) {
         final long generation = searchGeneration;
         if (!isCurrentSearch(generation)) return;
+        updateExtractionProgress(generation, 100, "اكتمل استخراج الصور واللقطات");
         grid.removeAllViews();
         currentSearchImageUrls.clear();
         if (coverUrls != null) currentSearchImageUrls.addAll(coverUrls);
@@ -1507,6 +1541,7 @@ public class MainActivity extends Activity {
 
     private void showLocalFrames(List<File> frames) {
         if (!isCurrentSearch(searchGeneration)) return;
+        updateExtractionProgress(searchGeneration, 100, "اكتمل استخراج اللقطات");
         grid.removeAllViews();
         currentSearchImageUrls.clear();
         currentSearchLocalImages.clear();
