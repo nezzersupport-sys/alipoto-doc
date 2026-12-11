@@ -181,7 +181,7 @@ public class MainActivity extends Activity {
             progressPercent.setVisibility(View.VISIBLE);
             // Treat extraction callbacks as target milestones; render the counter
             // one percentage point at a time on a fixed 120 ms cadence.
-            targetProgress = value;
+            targetProgress = value == 0 ? 0 : Math.max(targetProgress, value);
             progressPhase = phase;
             if (!progressTickScheduled) {
                 progressTickScheduled = true;
@@ -194,11 +194,13 @@ public class MainActivity extends Activity {
         @Override public void run() {
             if (displayedProgress < targetProgress) displayedProgress++;
             else if (displayedProgress > targetProgress) displayedProgress--;
+            else if (targetProgress >= 15 && targetProgress < 90 && displayedProgress < 74) displayedProgress++;
             if (progress != null && progressPercent != null) {
                 progress.setProgress(displayedProgress);
                 progressPercent.setText(progressPhase + " · " + displayedProgress + "%");
             }
-            if (displayedProgress != targetProgress) {
+            if (displayedProgress != targetProgress ||
+                    (targetProgress >= 15 && targetProgress < 90 && displayedProgress < 74)) {
                 progressHandler.postDelayed(this, 120);
             } else {
                 progressTickScheduled = false;
