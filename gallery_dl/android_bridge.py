@@ -3,6 +3,7 @@
 import contextlib
 import io
 import json
+import re
 import sys
 import requests
 
@@ -804,7 +805,6 @@ def extract(url, download_dir=None):
     from urllib.parse import urlsplit, urlparse
     pinterest_input = (urlsplit(url).hostname or "").lower() in ("pin.it", "www.pin.it")
     if pinterest_input:
-        import re
         short_code = urlsplit(url).path.strip("/").split("/", 1)[0]
         diagnostics["pinterest_short_code"] = short_code
         diagnostics["pinterest_redirect_url"] = ""
@@ -1010,7 +1010,6 @@ def extract(url, download_dir=None):
                     diagnostics["facebook_login_next_post_url_recovered"] = True
 
             if "text" in diagnostics["content_type"].lower() or "html" in diagnostics["content_type"].lower():
-                import re
                 from html import unescape
                 from urllib.parse import urljoin, urlparse
                 page = response.text[:500000]
