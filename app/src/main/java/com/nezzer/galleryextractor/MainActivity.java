@@ -464,7 +464,11 @@ public class MainActivity extends Activity {
             String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(java.util.Locale.US);
             String path = uri.getPath() == null ? "" : uri.getPath().toLowerCase(java.util.Locale.US);
             boolean facebook = host.equals("facebook.com") || host.endsWith(".facebook.com");
-            return facebook && (path.startsWith("/share/p/")
+            // Facebook short-share URLs also resolve to public post pages, e.g.
+            // /share/1Ev8icn2GG/. Route these through the same hidden DOM collector
+            // so ad-carousel cards (v/t45.1600-4) are captured even when gallery-dl
+            // fails because the ad payload has no legacy "fbid" field.
+            return facebook && (path.matches("/share/(?:p/)?[A-Za-z0-9_-]+/?")
                 || path.matches("/groups/\\d+/(?:permalink|posts)/\\d+/?"));
         } catch (Exception ignored) {
             return false;
