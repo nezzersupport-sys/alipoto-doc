@@ -62,6 +62,11 @@ public class MainActivity extends Activity {
 
     private synchronized long beginNewSearch() {
         searchGeneration++;
+        progressHandler.removeCallbacksAndMessages(null);
+        progressTickScheduled = false;
+        displayedProgress = 0;
+        targetProgress = 0;
+        progressPhase = "تحليل الرابط";
         ExecutorService previousExecutor = executor;
         executor = Executors.newFixedThreadPool(4);
         synchronized (activeTasks) {
@@ -145,6 +150,11 @@ public class MainActivity extends Activity {
     private TextView status;
     private ProgressBar progress;
     private TextView progressPercent;
+    private final Handler progressHandler = new Handler(Looper.getMainLooper());
+    private int displayedProgress = 0;
+    private int targetProgress = 0;
+    private String progressPhase = "تحليل الرابط";
+    private boolean progressTickScheduled = false;
     private GridLayout grid;
     private Button copyReportButton;
     private Button searchAllButton;
@@ -169,10 +179,32 @@ public class MainActivity extends Activity {
             if (!isCurrentSearch(generation) || progress == null || progressPercent == null) return;
             progress.setVisibility(View.VISIBLE);
             progressPercent.setVisibility(View.VISIBLE);
-            progress.setProgress(value);
-            progressPercent.setText(phase + " · " + value + "%");
+            // Treat extraction callbacks as target milestones; render the counter
+            // one percentage point at a time on a fixed 120 ms cadence.
+            targetProgress = value;
+            progressPhase = phase;
+            if (!progressTickScheduled) {
+                progressTickScheduled = true;
+                progressHandler.post(progressTick);
+            }
         });
     }
+
+    private final Runnable progressTick = new Runnable() {
+        @Override public void run() {
+            if (displayedProgress < targetProgress) displayedProgress++;
+            else if (displayedProgress > targetProgress) displayedProgress--;
+            if (progress != null && progressPercent != null) {
+                progress.setProgress(displayedProgress);
+                progressPercent.setText(progressPhase + " · " + displayedProgress + "%");
+            }
+            if (displayedProgress != targetProgress) {
+                progressHandler.postDelayed(this, 120);
+            } else {
+                progressTickScheduled = false;
+            }
+        }
+    };
 
     private void buildScreen() {
         ScrollView scroll = new ScrollView(this);
