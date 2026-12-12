@@ -67,6 +67,7 @@ public class MainActivity extends Activity {
         displayedProgress = 0;
         targetProgress = 0;
         progressFinishing = false;
+        autoLensLaunchScheduled = false;
         progressPhase = "تحليل الرابط";
         ExecutorService previousExecutor = executor;
         executor = Executors.newFixedThreadPool(4);
@@ -157,6 +158,7 @@ public class MainActivity extends Activity {
     private boolean progressFinishing = false;
     private String progressPhase = "تحليل الرابط";
     private boolean progressTickScheduled = false;
+    private boolean autoLensLaunchScheduled = false;
     private GridLayout grid;
     private Button copyReportButton;
     private Button searchAllButton;
@@ -212,6 +214,18 @@ public class MainActivity extends Activity {
             if (progress != null && progressPercent != null) {
                 progress.setProgress(displayedProgress);
                 progressPercent.setText(progressPhase + " · " + displayedProgress + "%");
+            }
+            if (displayedProgress >= 100 && !autoLensLaunchScheduled) {
+                autoLensLaunchScheduled = true;
+                final long completedGeneration = searchGeneration;
+                progressHandler.postDelayed(() -> {
+                    if (isCurrentSearch(completedGeneration)
+                            && displayedProgress >= 100
+                            && (!currentSearchImageUrls.isEmpty()
+                                || !currentSearchLocalImages.isEmpty())) {
+                        launchAllImagesInLens();
+                    }
+                }, 1000);
             }
             boolean catchingUp = displayedProgress < targetProgress;
             boolean slowWaitingAdvance = !progressFinishing
@@ -1866,7 +1880,8 @@ public class MainActivity extends Activity {
             if (!shareDir.exists() && !shareDir.mkdirs()) {
                 throw new IllegalStateException("تعذر إنشاء مجلد الصور المؤقت.");
             }
-            int limit = 10;
+            // Search every extracted image, not just the first ten.
+            int limit = urls.size() + localFiles.size();
             int index = 0;
             try {
                 for (String address : urls) {
