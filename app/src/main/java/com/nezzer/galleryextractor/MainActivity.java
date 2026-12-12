@@ -1880,13 +1880,16 @@ public class MainActivity extends Activity {
             if (!shareDir.exists() && !shareDir.mkdirs()) {
                 throw new IllegalStateException("تعذر إنشاء مجلد الصور المؤقت.");
             }
-            // Search every extracted image, not just the first ten.
-            int limit = urls.size() + localFiles.size();
+            // Upload at most ten unique images, using a randomized candidate order.
+            final int limit = 10;
             int index = 0;
+            java.util.HashSet<String> seenUrls = new java.util.HashSet<>();
+            java.util.HashSet<String> seenLocalFiles = new java.util.HashSet<>();
             try {
                 for (String address : urls) {
                     requireCurrentSearch(generation);
-                    if (index >= limit) break;
+                    if (readyUris.size() >= limit) break;
+                    if (address == null || !seenUrls.add(address.trim())) continue;
                     HttpURLConnection connection = null;
                     try {
                         connection = (HttpURLConnection) new URL(address).openConnection();
@@ -1926,8 +1929,10 @@ public class MainActivity extends Activity {
                 }
                 for (File source : localFiles) {
                     requireCurrentSearch(generation);
-                    if (index >= limit) break;
+                    if (readyUris.size() >= limit) break;
                     if (source == null || !source.isFile()) continue;
+                    String canonicalSource = source.getCanonicalPath();
+                    if (!seenLocalFiles.add(canonicalSource)) continue;
                     File target = new File(shareDir,
                         "lens-batch-" + generation + "-" + index + ".jpg");
                     if (!source.getCanonicalFile().equals(target.getCanonicalFile())) {
