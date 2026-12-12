@@ -1264,7 +1264,7 @@ public class LensSearchActivity extends Activity {
                 });
                 animator.start();
             };
-            galleryRevealHandler.postDelayed(galleryExpandRunnable, 5000L);
+            galleryRevealHandler.postDelayed(galleryExpandRunnable, 2000L);
         });
     }
 
