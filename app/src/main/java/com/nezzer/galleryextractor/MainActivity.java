@@ -1058,8 +1058,8 @@ public class MainActivity extends Activity {
     private void showImages(List<String> urls) {
         final long generation = searchGeneration;
         if (!isCurrentSearch(generation)) return;
-        updateExtractionProgress(generation, 100, "اكتمل استخراج الصور");
         grid.removeAllViews();
+        final boolean[] firstImageDisplayed = {false};
         currentSearchImageUrls.clear();
         if (urls != null) currentSearchImageUrls.addAll(urls);
         currentSearchLocalImages.clear();
@@ -1076,8 +1076,13 @@ public class MainActivity extends Activity {
             submitSearchTask(generation, () -> {
                 Bitmap bitmap = loadBitmap(imageUrl, generation);
                 if (bitmap != null) runOnUiThread(() -> {
-                    if (isCurrentSearch(generation) && image.getParent() == grid) image.setImageBitmap(bitmap);
-                    else if (!bitmap.isRecycled()) bitmap.recycle();
+                    if (isCurrentSearch(generation) && image.getParent() == grid) {
+                        image.setImageBitmap(bitmap);
+                        if (!firstImageDisplayed[0]) {
+                            firstImageDisplayed[0] = true;
+                            updateExtractionProgress(generation, 100, "اكتمل استخراج الصور");
+                        }
+                    } else if (!bitmap.isRecycled()) bitmap.recycle();
                 });
             });
         }
@@ -1539,8 +1544,8 @@ public class MainActivity extends Activity {
     private void showVideoMedia(List<String> coverUrls, List<File> frames) {
         final long generation = searchGeneration;
         if (!isCurrentSearch(generation)) return;
-        updateExtractionProgress(generation, 100, "اكتمل استخراج الصور واللقطات");
         grid.removeAllViews();
+        final boolean[] firstImageDisplayed = {false};
         currentSearchImageUrls.clear();
         if (coverUrls != null) currentSearchImageUrls.addAll(coverUrls);
         currentSearchLocalImages.clear();
@@ -1560,8 +1565,13 @@ public class MainActivity extends Activity {
             submitSearchTask(generation, () -> {
                 Bitmap bitmap = loadBitmap(imageUrl, generation);
                 if (bitmap != null) runOnUiThread(() -> {
-                    if (isCurrentSearch(generation) && image.getParent() == grid) image.setImageBitmap(bitmap);
-                    else if (!bitmap.isRecycled()) bitmap.recycle();
+                    if (isCurrentSearch(generation) && image.getParent() == grid) {
+                        image.setImageBitmap(bitmap);
+                        if (!firstImageDisplayed[0]) {
+                            firstImageDisplayed[0] = true;
+                            updateExtractionProgress(generation, 100, "اكتمل استخراج الصور واللقطات");
+                        }
+                    } else if (!bitmap.isRecycled()) bitmap.recycle();
                 });
             });
         }
@@ -1575,15 +1585,22 @@ public class MainActivity extends Activity {
             params.setMargins(dp(3), dp(3), dp(3), dp(3));
             grid.addView(image, params);
             Bitmap bitmap = BitmapFactory.decodeFile(frame.getAbsolutePath());
-            if (bitmap != null) image.setImageBitmap(bitmap);
+            if (bitmap != null) {
+                image.setImageBitmap(bitmap);
+                if (!firstImageDisplayed[0]) {
+                    firstImageDisplayed[0] = true;
+                    updateExtractionProgress(generation, 100, "اكتمل استخراج الصور واللقطات");
+                }
+            }
             image.setOnClickListener(v -> previewLocalFrame(frame));
         }
     }
 
     private void showLocalFrames(List<File> frames) {
         if (!isCurrentSearch(searchGeneration)) return;
-        updateExtractionProgress(searchGeneration, 100, "اكتمل استخراج اللقطات");
+        final long generation = searchGeneration;
         grid.removeAllViews();
+        final boolean[] firstImageDisplayed = {false};
         currentSearchImageUrls.clear();
         currentSearchLocalImages.clear();
         if (frames != null) currentSearchLocalImages.addAll(frames);
@@ -1598,7 +1615,13 @@ public class MainActivity extends Activity {
             params.setMargins(dp(3), dp(3), dp(3), dp(3));
             grid.addView(image, params);
             Bitmap bitmap = BitmapFactory.decodeFile(frame.getAbsolutePath());
-            if (bitmap != null) image.setImageBitmap(bitmap);
+            if (bitmap != null) {
+                image.setImageBitmap(bitmap);
+                if (!firstImageDisplayed[0]) {
+                    firstImageDisplayed[0] = true;
+                    updateExtractionProgress(generation, 100, "اكتمل استخراج اللقطات");
+                }
+            }
             image.setOnClickListener(v -> previewLocalFrame(frame));
         }
     }
