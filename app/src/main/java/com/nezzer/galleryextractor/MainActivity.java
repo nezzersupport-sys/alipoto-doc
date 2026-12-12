@@ -66,6 +66,7 @@ public class MainActivity extends Activity {
         progressTickScheduled = false;
         displayedProgress = 0;
         targetProgress = 0;
+        progressFinishing = false;
         progressPhase = "تحليل الرابط";
         ExecutorService previousExecutor = executor;
         executor = Executors.newFixedThreadPool(4);
@@ -153,6 +154,7 @@ public class MainActivity extends Activity {
     private final Handler progressHandler = new Handler(Looper.getMainLooper());
     private int displayedProgress = 0;
     private int targetProgress = 0;
+    private boolean progressFinishing = false;
     private String progressPhase = "تحليل الرابط";
     private boolean progressTickScheduled = false;
     private GridLayout grid;
@@ -182,6 +184,7 @@ public class MainActivity extends Activity {
             // Treat extraction callbacks as target milestones; render the counter
             // one percentage point at a time on a fixed 120 ms cadence.
             targetProgress = value == 0 ? 0 : Math.max(targetProgress, value);
+            if (value >= 100) progressFinishing = true;
             progressPhase = phase;
             if (!progressTickScheduled) {
                 progressTickScheduled = true;
@@ -192,7 +195,11 @@ public class MainActivity extends Activity {
 
     private final Runnable progressTick = new Runnable() {
         @Override public void run() {
-            if (displayedProgress < targetProgress) displayedProgress++;
+            if (progressFinishing) {
+                // Once extraction has actually finished, complete the counter
+                // rapidly instead of taking several seconds at 1% per tick.
+                displayedProgress = Math.min(100, displayedProgress + Math.max(5, (100 - displayedProgress + 7) / 8));
+            } else if (displayedProgress < targetProgress) displayedProgress++;
             else if (displayedProgress > targetProgress) displayedProgress--;
             else if (targetProgress >= 15 && targetProgress < 90 && displayedProgress < 74) displayedProgress++;
             if (progress != null && progressPercent != null) {
@@ -201,7 +208,7 @@ public class MainActivity extends Activity {
             }
             if (displayedProgress != targetProgress ||
                     (targetProgress >= 15 && targetProgress < 90 && displayedProgress < 74)) {
-                progressHandler.postDelayed(this, 120);
+                progressHandler.postDelayed(this, progressFinishing ? 16 : 120);
             } else {
                 progressTickScheduled = false;
             }
