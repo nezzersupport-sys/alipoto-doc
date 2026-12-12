@@ -181,9 +181,9 @@ public class MainActivity extends Activity {
             if (!isCurrentSearch(generation) || progress == null || progressPercent == null) return;
             progress.setVisibility(View.VISIBLE);
             progressPercent.setVisibility(View.VISIBLE);
-            // Treat extraction callbacks as target milestones; render the counter
-            // one percentage point at a time on a fixed 120 ms cadence.
-            targetProgress = value == 0 ? 0 : Math.max(targetProgress, value);
+            // Extraction callbacks are milestones. Never move the displayed
+            // percentage or its target backwards during the same search.
+            targetProgress = Math.max(targetProgress, value);
             if (value >= 100) progressFinishing = true;
             progressPhase = phase;
             if (!progressTickScheduled) {
@@ -199,16 +199,28 @@ public class MainActivity extends Activity {
                 // Once extraction has actually finished, complete the counter
                 // rapidly instead of taking several seconds at 1% per tick.
                 displayedProgress = Math.min(100, displayedProgress + Math.max(5, (100 - displayedProgress + 7) / 8));
-            } else if (displayedProgress < targetProgress) displayedProgress++;
-            else if (displayedProgress > targetProgress) displayedProgress--;
-            else if (targetProgress >= 15 && targetProgress < 90 && displayedProgress < 74) displayedProgress++;
+            } else if (displayedProgress < targetProgress) {
+                // Normal progress resumes immediately when extraction reports a
+                // newer milestone.
+                displayedProgress++;
+            } else if (targetProgress >= 15 && targetProgress < 100
+                    && displayedProgress < 95) {
+                // If extraction is temporarily waiting, keep the counter alive
+                // with a slow, monotonic crawl instead of freezing at a milestone.
+                displayedProgress++;
+            }
             if (progress != null && progressPercent != null) {
                 progress.setProgress(displayedProgress);
                 progressPercent.setText(progressPhase + " · " + displayedProgress + "%");
             }
-            if (displayedProgress != targetProgress ||
-                    (targetProgress >= 15 && targetProgress < 90 && displayedProgress < 74)) {
-                progressHandler.postDelayed(this, progressFinishing ? 16 : 120);
+            boolean catchingUp = displayedProgress < targetProgress;
+            boolean slowWaitingAdvance = !progressFinishing
+                    && displayedProgress >= targetProgress
+                    && targetProgress >= 15 && targetProgress < 100
+                    && displayedProgress < 95;
+            if (catchingUp || slowWaitingAdvance) {
+                progressHandler.postDelayed(this,
+                    progressFinishing ? 16 : (catchingUp ? 120 : 900));
             } else {
                 progressTickScheduled = false;
             }
